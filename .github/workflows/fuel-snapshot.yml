@@ -1,6 +1,6 @@
-# Petrol-price snapshot for the Weather PWA (v1.4.3).
+# Petrol-price snapshot for the Weather PWA (v1.4.4).
 #
-# The UK, Quebec, Taiwan and Hong Kong price sources do not let
+# The UK, Quebec, Canada, Taiwan and Hong Kong price sources do not let
 # browsers read them cross-origin (Hong Kong's JSONP reply also has
 # an empty Content-Type with nosniff, which browsers refuse to run),
 # so this scheduled job fetches them server-side
@@ -9,8 +9,9 @@
 # snapshot time in the petrol page header.
 #
 # Coverage: UK within 30 miles of central Birmingham, Quebec =
-# Montreal area, Taiwan = nationwide CPC list prices, Hong Kong =
-# oil-company list prices (Consumer Council Oil Price Watch).
+# Montreal area per-station prices, Canada = NRCan weekly national
+# average (past year's weekly history), Taiwan = nationwide CPC list
+# prices, Hong Kong = oil-company list prices (Consumer Council).
 #
 # Upload this file at exactly .github/workflows/fuel-snapshot.yml
 # (the folder names matter). After uploading, open the repo's
@@ -47,15 +48,16 @@ jobs:
           """Scheduled petrol-price snapshot for the Weather PWA.
 
           Fetches the sources browsers cannot read cross-origin (UK
-          FuelCosts/Fuel Finder, Quebec Gas Quebec, Taiwan CPC, Hong Kong
-          Consumer Council), compacts them
+          FuelCosts/Fuel Finder, Quebec Gas Quebec, Canada NRCan,
+          Taiwan CPC, Hong Kong Consumer Council), compacts them
           into fuel-snapshot.json beside index.html, and lets the PWA read that
           same-origin file. Run by .github/workflows/fuel-snapshot.yml every
           3 hours; also runnable locally:  python3 fuel_snapshot.py [output]
 
           Coverage: UK = 30 miles around Birmingham city centre, Quebec =
-          Montreal area, Taiwan = nationwide CPC list prices, Hong Kong =
-          oil-company list prices. A region that
+          Montreal area, Canada = NRCan weekly national average, Taiwan =
+          nationwide CPC list prices, Hong Kong = oil-company list
+          prices. A region that
           fails to fetch keeps its previous snapshot data (with its old
           updatedAt) instead of disappearing.
           """
@@ -70,7 +72,7 @@ jobs:
           OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("fuel-snapshot.json")
           NOW = datetime.now(timezone.utc)
           NOW_ISO = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
-          HEADERS = {"Accept": "application/json", "User-Agent": "weather-fuel-snapshot/1.4.3"}
+          HEADERS = {"Accept": "application/json", "User-Agent": "weather-fuel-snapshot/1.4.4"}
 
 
           def fetch(url, timeout=30):
@@ -364,6 +366,43 @@ jobs:
               }
 
 
+          # ------------------------------------------------------------ Canada
+          def canada_snapshot(previous):
+              # NRCan publishes the weekly national average regular-gasoline
+              # price with the past year's weekly history in one table.
+              # Montreal-area per-station prices stay with Quebec above;
+              # everywhere else in Canada shows this national average.
+              html = fetch(
+                  "https://www2.nrcan.gc.ca/eneene/sources/pripri/"
+                  "prices_byfuel_e.cfm?productID=5", timeout=40).decode("utf-8", "ignore")
+              start = html.find("Average Weekly Prices For The Past Year - Canada")
+              if start < 0:
+                  raise RuntimeError("Canada: NRCan past-year table not found")
+              history = []
+              for date, price in re.findall(
+                      r"<td>\s*(\d{4}-\d{2}-\d{2})\s*</td>\s*<td>\s*([\d.]+)",
+                      html[start:]):
+                  value = float(price)
+                  if 50 <= value <= 350:
+                      history.append([date, round(value * 10) / 10])
+              history.sort()
+              deduped = []
+              for row in history:
+                  if deduped and deduped[-1][0] == row[0]:
+                      deduped[-1] = row
+                  else:
+                      deduped.append(row)
+              history = deduped[-54:]
+              if len(history) < 14:
+                  raise RuntimeError(f"Canada: only {len(history)} weekly prices")
+              return {
+                  "updatedAt": NOW_ISO, "asOfDate": history[-1][0],
+                  "price": history[-1][1], "history": history,
+                  "sourceUrl": "https://www2.nrcan.gc.ca/eneene/sources/pripri/"
+                               "prices_byfuel_e.cfm?productID=5",
+              }
+
+
           def main():
               previous = {}
               if OUT.exists():
@@ -374,6 +413,7 @@ jobs:
               snapshot = {"version": 1, "generatedAt": NOW_ISO}
               fresh = 0
               for key, builder in (("uk", uk_snapshot), ("quebec", quebec_snapshot),
+                                   ("canada", canada_snapshot),
                                    ("taiwan", taiwan_snapshot),
                                    ("hongkong", hongkong_snapshot)):
                   try:
@@ -386,7 +426,8 @@ jobs:
                       if previous.get(key):
                           snapshot[key] = previous[key]
                           print(f"{key}: kept previous snapshot data", file=sys.stderr)
-              if fresh == 0 and not any(k in snapshot for k in ("uk", "quebec", "taiwan", "hongkong")):
+              if fresh == 0 and not any(k in snapshot for k in
+                                      ("uk", "quebec", "canada", "taiwan", "hongkong")):
                   print("No region fetched and no previous snapshot; not writing.",
                         file=sys.stderr)
                   return 1
