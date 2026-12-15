@@ -1,0 +1,99 @@
+# Petrol-price snapshot for the Weather PWA (v1.4.1).
+#
+# The UK, Quebec and Taiwan price sources do not let browsers read
+# them cross-origin, so this scheduled job fetches them server-side
+# every 3 hours and commits fuel-snapshot.json beside index.html.
+# The PWA then reads ./fuel-snapshot.json same-origin and shows the
+# snapshot time in the petrol page header.
+#
+# Coverage: UK within 30 miles of central Birmingham, Quebec =
+# Montreal area, Taiwan = nationwide CPC list prices.
+#
+# Upload this file at exactly .github/workflows/fuel-snapshot.yml
+# (the folder names matter). After uploading, open the repo's
+# Actions tab and run "Fuel price snapshot" once by hand
+# (Run workflow) to check it commits; then it runs on schedule.
+# If the commit step is refused, set Settings -> Actions ->
+# General -> Workflow permissions to "Read and write permissions".
+
+name: Fuel price snapshot
+
+on:
+  schedule:
+    # Every 3 hours (UTC), offset from the hour to avoid congestion.
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fuel-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch petrol prices into fuel-snapshot.json
+        run: |
+          python3 - <<'PYEOF'
+          #!/usr/bin/env python3
+          """Scheduled petrol-price snapshot for the Weather PWA.
+
+          Fetches the three sources browsers cannot read cross-origin (UK
+          FuelCosts/Fuel Finder, Quebec Gas Quebec, Taiwan CPC), compacts them
+          into fuel-snapshot.json beside index.html, and lets the PWA read that
+          same-origin file. Run by .github/workflows/fuel-snapshot.yml every
+          3 hours; also runnable locally:  python3 fuel_snapshot.py [output]
+
+          Coverage: UK = 30 miles around Birmingham city centre, Quebec =
+          Montreal area, Taiwan = nationwide CPC list prices. A region that
+          fails to fetch keeps its previous snapshot data (with its old
+          updatedAt) instead of disappearing.
+          """
+          import json
+          import re
+          import sys
+          import urllib.request
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+
+          OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("fuel-snapshot.json")
+          NOW = datetime.now(timezone.utc)
+          NOW_ISO = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+          HEADERS = {"Accept": "application/json", "User-Agent": "weather-fuel-snapshot/1.4.1"}
+
+
+          def fetch(url, timeout=30):
+              req = urllib.request.Request(url, headers=HEADERS)
+              with urllib.request.urlopen(req, timeout=timeout) as resp:
+                  return resp.read()
+
+
+          def fetch_json(url):
+              return json.loads(fetch(url).decode("utf-8"))
+
+
+          def median(values):
+              vals = sorted(values)
+              if not vals:
+                  return None
+              mid = len(vals) // 2
+              if len(vals) % 2:
+                  return round(vals[mid] * 100) / 100
+              return round((vals[mid - 1] + vals[mid]) * 50) / 100
+
+
+          def title_case(text):
+              """Mirror the app's sy(): title-case ALL-CAPS station names."""
+              if not text or text != text.upper():
+                  return text or ""
+              out = re.sub(r"(^|[\s\-/('])([a-z])", lambda m: m.group(1) + m.group(2).upper(),
+                           text.lower())
+              return re.sub(r"\b(Mfg|Bp|Rontec|Nts|Tgc)\b",
+                            lambda m: m.group(1) if m.group(1) == "Rontec" else m.group(1).upper(),
+                            out)
