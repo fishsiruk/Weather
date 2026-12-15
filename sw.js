@@ -1,11 +1,11 @@
-/* Weather Dashboard service worker (v1.4.3).
+/* Weather Dashboard service worker (v1.4.4).
  *
  * IMPORTANT: on GitHub Pages these files must ALL sit BESIDE
  * each other in the repository root (not inside assets/):
  *   index.html  manifest.webmanifest  sw.js
  *   icon-192.png  icon-512.png  fuel-snapshot.json
  * plus .github/workflows/fuel-snapshot.yml, which refreshes
- * fuel-snapshot.json (UK / Quebec / Taiwan / Hong Kong petrol prices) every
+ * fuel-snapshot.json (UK / Quebec / Canada / Taiwan / Hong Kong prices) every
  * 3 hours; the petrol page reads it same-origin.
  * A service worker can only control pages at or below its own
  * folder, and Chrome refuses to install ("This app cannot be
@@ -22,7 +22,7 @@
  * Bump CACHE_VERSION whenever index.html is republished with a new
  * app version so the "new version ready" prompt fires.
  */
-const CACHE_VERSION = "weather-v1.4.3";
+const CACHE_VERSION = "weather-v1.4.4";
 const CORE = [
   "./",
   "./index.html",
