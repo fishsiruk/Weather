@@ -1,4 +1,4 @@
-/* Weather Dashboard service worker (v1.4.6).
+/* Weather & Tools service worker (v1.8).
  *
  * IMPORTANT: on GitHub Pages these files must ALL sit BESIDE
  * each other in the repository root (not inside assets/):
@@ -22,7 +22,7 @@
  * Bump CACHE_VERSION whenever index.html is republished with a new
  * app version so the "new version ready" prompt fires.
  */
-const CACHE_VERSION = "weather-v1.4.6";
+const CACHE_VERSION = "weather-v1.8";
 const CORE = [
   "./",
   "./index.html",
@@ -104,7 +104,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Same-origin assets (icons, manifest, rain-map runtime):
+  // Same-origin assets (icons, manifest):
   // serve the cached copy immediately, refresh it in the background.
   event.respondWith(
     caches.match(request, { ignoreSearch: true }).then((cached) => {
