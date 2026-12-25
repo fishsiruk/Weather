@@ -1,4 +1,4 @@
-/* Weather & Tools service worker (v1.8).
+/* Weather & Tools service worker (v1.9).
  *
  * IMPORTANT: on GitHub Pages these files must ALL sit BESIDE
  * each other in the repository root (not inside assets/):
@@ -22,7 +22,7 @@
  * Bump CACHE_VERSION whenever index.html is republished with a new
  * app version so the "new version ready" prompt fires.
  */
-const CACHE_VERSION = "weather-v1.8";
+const CACHE_VERSION = "weather-v1.9";
 const CORE = [
   "./",
   "./index.html",
